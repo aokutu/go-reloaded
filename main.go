@@ -125,8 +125,6 @@ func mergePunctuations(words []string) []string {
 	return result
 }
 
-
-
 func mergeSingleQuotes(words []string) []string {
 	var result []string
 	inQuotes := false
@@ -134,7 +132,7 @@ func mergeSingleQuotes(words []string) []string {
 
 	for _, w := range words {
 		trimmed := strings.TrimSpace(w)
-	    
+
 		if trimmed == "'" {
 			if !inQuotes {
 				inQuotes = true
@@ -142,11 +140,11 @@ func mergeSingleQuotes(words []string) []string {
 			} else {
 				// Process buffer inside quotes
 				quotedText := strings.Join(buffer, " ")
-				quotedWords := slicing(quotedText)           // split into words
-				quotedWords = fixIndefiniteArticle(quotedWords) // fix "a" -> "an"
+				quotedWords := slicing(quotedText)                  // split into words
+				quotedWords = fixIndefiniteArticle(quotedWords)    // fix "a" -> "an"
 				quotedText = strings.Join(quotedWords, " ")
-				quotedText = fixPunctuationSpacing(quotedText)  // fix punctuation
-
+				quotedText = fixPunctuationSpacing(quotedText)     // fix punctuation inside
+				quotedText = strings.TrimSpace(quotedText)         // remove any leftover spaces
 				quoted := "'" + quotedText + "'"
 				result = append(result, quoted)
 				inQuotes = false
@@ -164,9 +162,12 @@ func mergeSingleQuotes(words []string) []string {
 		}
 	}
 
+	// Handle unclosed quotes (optional)
 	if inQuotes && len(buffer) > 0 {
-		// handle unclosed quotes (optional)
-		quoted := "'" + strings.Join(buffer, " ")
+		quotedText := strings.Join(buffer, " ")
+		quotedText = fixPunctuationSpacing(quotedText)
+		quotedText = strings.TrimSpace(quotedText)
+		quoted := "'" + quotedText
 		result = append(result, quoted)
 	}
 
@@ -353,8 +354,6 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-
-
 func fixPunctuationSpacing(s string) string {
 	punct := []rune{':', ',', '.', '!', '?'}
 
@@ -366,33 +365,55 @@ func fixPunctuationSpacing(s string) string {
 		// Skip spaces before punctuation
 		if i+1 < n {
 			next := rune(s[i+1])
-			for containsRune(punct, next) && c == ' ' {
+			for c == ' ' && containsRune(punct, next) {
 				i++
-				c = rune(s[i])
-				if i+1 < n {
-					next = rune(s[i+1])
-				} else {
-					break
+				if i < n {
+					c = rune(s[i])
+					if i+1 < n {
+						next = rune(s[i+1])
+					} else {
+						break
+					}
 				}
 			}
 		}
 
 		result = append(result, c)
 
-		// If c is punctuation and not last char, ensure next is a space
+		// Add space after punctuation if not followed by space, punctuation, or closing quote/apostrophe
 		if containsRune(punct, c) && i < n-1 {
 			next := rune(s[i+1])
-			if next != ' ' {
+			if next != ' ' && !containsRune(punct, next) && next != '\'' {
 				result = append(result, ' ')
 			}
 		}
 	}
 
-	// Remove extra double spaces
+	// Remove double spaces
 	final := strings.ReplaceAll(string(result), "  ", " ")
+	final = strings.TrimSpace(final)
 
-	return strings.TrimSpace(final)
+	// Only remove spaces **inside quotes**, but keep space after colon if followed by quote
+	// Replace " 'word" with " 'word" only if it's inside the text, not after colon
+	finalRunes := []rune(final)
+	var fixed []rune
+	for i := 0; i < len(finalRunes); i++ {
+		if i > 0 && finalRunes[i] == '\'' && finalRunes[i-1] == ' ' {
+			if i-2 >= 0 && finalRunes[i-2] == ':' {
+				// keep space after colon
+				fixed = append(fixed, ' ')
+			}
+			// skip the previous space otherwise
+			if i-2 < 0 || finalRunes[i-2] != ':' {
+				fixed = fixed[:len(fixed)-1]
+			}
+		}
+		fixed = append(fixed, finalRunes[i])
+	}
+
+	return string(fixed)
 }
+
 
 func containsRune(arr []rune, r rune) bool {
 	for _, v := range arr {
