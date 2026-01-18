@@ -45,6 +45,8 @@ func main() {
 
 	// 6️⃣ Join words and write to results file
 	output := strings.Join(words, " ")
+
+	 output = fixPunctuationSpacing(output)
 	if err := os.WriteFile(resultsFile, []byte(output), 0644); err != nil {
 		fmt.Println("Error writing results.txt:", err)
 		os.Exit(1)
@@ -132,12 +134,20 @@ func mergeSingleQuotes(words []string) []string {
 
 	for _, w := range words {
 		trimmed := strings.TrimSpace(w)
+	    
 		if trimmed == "'" {
 			if !inQuotes {
 				inQuotes = true
 				buffer = []string{}
 			} else {
-				quoted := "'" + strings.Join(buffer, " ") + "'"
+				// Process buffer inside quotes
+				quotedText := strings.Join(buffer, " ")
+				quotedWords := slicing(quotedText)           // split into words
+				quotedWords = fixIndefiniteArticle(quotedWords) // fix "a" -> "an"
+				quotedText = strings.Join(quotedWords, " ")
+				quotedText = fixPunctuationSpacing(quotedText)  // fix punctuation
+
+				quoted := "'" + quotedText + "'"
 				result = append(result, quoted)
 				inQuotes = false
 				buffer = nil
@@ -154,13 +164,15 @@ func mergeSingleQuotes(words []string) []string {
 		}
 	}
 
-	// Handle unclosed quotes
 	if inQuotes && len(buffer) > 0 {
-		result = append(result, "'"+strings.Join(buffer, " "))
+		// handle unclosed quotes (optional)
+		quoted := "'" + strings.Join(buffer, " ")
+		result = append(result, quoted)
 	}
 
 	return result
 }
+
 
 
 
@@ -270,7 +282,7 @@ func enforceCommands(words []string, cmds map[int]string) []string {
 }
 
 
-
+/*
 func cleanCommands(words []string) []string {
 	var cleaned []string
 	for _, w := range words {
@@ -291,7 +303,21 @@ func cleanCommands(words []string) []string {
 		cleaned = append(cleaned, w)
 	}
 	return cleaned
+} */
+
+func cleanCommands(words []string) []string {
+	var cleaned []string
+	for _, w := range words {
+		trimmed := strings.TrimSpace(w)
+		if strings.HasPrefix(trimmed, "(") && strings.Contains(trimmed, ")") {
+			// skip command entirely
+			continue
+		}
+		cleaned = append(cleaned, w)
+	}
+	return cleaned
 }
+
 
 
 func parseCommand(s string) (string, int) {
@@ -318,3 +344,23 @@ func capitalize(s string) string {
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }
+
+
+// ----------------- Utility Functions -----------------
+
+func fixPunctuationSpacing(s string) string {
+	punct := []string{":", ",", ".", "!", "?"}
+	for _, p := range punct {
+		// Remove space before punctuation
+		s = strings.ReplaceAll(s, " "+p, p)
+		// Ensure a space **after comma, colon, etc.**, if not already
+		if p == "," || p == ":" {
+			s = strings.ReplaceAll(s, string(p), string(p)+" ")
+		}
+	}
+	// Remove extra spaces (in case double spaces appear)
+	s = strings.Join(strings.Fields(s), " ")
+	return s
+}
+
+
