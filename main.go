@@ -310,13 +310,21 @@ func cleanCommands(words []string) []string {
 	for _, w := range words {
 		trimmed := strings.TrimSpace(w)
 		if strings.HasPrefix(trimmed, "(") && strings.Contains(trimmed, ")") {
-			// skip command entirely
-			continue
+			// Extract any punctuation after the closing parenthesis
+			idx := strings.Index(trimmed, ")")
+			if idx != -1 && idx+1 < len(trimmed) {
+				punct := trimmed[idx+1:] // e.g., ',' or '.'
+				if len(cleaned) > 0 {
+					cleaned[len(cleaned)-1] += punct // attach to previous word
+				}
+			}
+			continue // skip command itself
 		}
 		cleaned = append(cleaned, w)
 	}
 	return cleaned
 }
+
 
 
 
@@ -346,21 +354,51 @@ func capitalize(s string) string {
 }
 
 
-// ----------------- Utility Functions -----------------
 
 func fixPunctuationSpacing(s string) string {
-	punct := []string{":", ",", ".", "!", "?"}
-	for _, p := range punct {
-		// Remove space before punctuation
-		s = strings.ReplaceAll(s, " "+p, p)
-		// Ensure a space **after comma, colon, etc.**, if not already
-		if p == "," || p == ":" {
-			s = strings.ReplaceAll(s, string(p), string(p)+" ")
+	punct := []rune{':', ',', '.', '!', '?'}
+
+	var result []rune
+	n := len(s)
+	for i := 0; i < n; i++ {
+		c := rune(s[i])
+
+		// Skip spaces before punctuation
+		if i+1 < n {
+			next := rune(s[i+1])
+			for containsRune(punct, next) && c == ' ' {
+				i++
+				c = rune(s[i])
+				if i+1 < n {
+					next = rune(s[i+1])
+				} else {
+					break
+				}
+			}
+		}
+
+		result = append(result, c)
+
+		// If c is punctuation and not last char, ensure next is a space
+		if containsRune(punct, c) && i < n-1 {
+			next := rune(s[i+1])
+			if next != ' ' {
+				result = append(result, ' ')
+			}
 		}
 	}
-	// Remove extra spaces (in case double spaces appear)
-	s = strings.Join(strings.Fields(s), " ")
-	return s
+
+	// Remove extra double spaces
+	final := strings.ReplaceAll(string(result), "  ", " ")
+
+	return strings.TrimSpace(final)
 }
 
-
+func containsRune(arr []rune, r rune) bool {
+	for _, v := range arr {
+		if v == r {
+			return true
+		}
+	}
+	return false
+}
