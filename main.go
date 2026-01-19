@@ -359,60 +359,63 @@ func fixPunctuationSpacing(s string) string {
 
 	var result []rune
 	n := len(s)
+
+	// --- Pass 1: punctuation spacing ---
 	for i := 0; i < n; i++ {
 		c := rune(s[i])
 
-		// Skip spaces before punctuation
-		if i+1 < n {
-			next := rune(s[i+1])
-			for c == ' ' && containsRune(punct, next) {
-				i++
-				if i < n {
-					c = rune(s[i])
-					if i+1 < n {
-						next = rune(s[i+1])
-					} else {
-						break
-					}
-				}
-			}
+		// Remove spaces before punctuation
+		if c == ' ' && i+1 < n && containsRune(punct, rune(s[i+1])) {
+			continue
 		}
 
 		result = append(result, c)
 
-		// Add space after punctuation if not followed by space, punctuation, or closing quote/apostrophe
+		// Ensure space after punctuation (except before quote)
 		if containsRune(punct, c) && i < n-1 {
 			next := rune(s[i+1])
-			if next != ' ' && !containsRune(punct, next) && next != '\'' {
+			if next != ' ' && !containsRune(punct, next) {
 				result = append(result, ' ')
 			}
 		}
 	}
 
-	// Remove double spaces
-	final := strings.ReplaceAll(string(result), "  ", " ")
-	final = strings.TrimSpace(final)
+	// Collapse multiple spaces
+	final := strings.Join(strings.Fields(string(result)), " ")
 
-	// Only remove spaces **inside quotes**, but keep space after colon if followed by quote
-	// Replace " 'word" with " 'word" only if it's inside the text, not after colon
-	finalRunes := []rune(final)
-	var fixed []rune
-	for i := 0; i < len(finalRunes); i++ {
-		if i > 0 && finalRunes[i] == '\'' && finalRunes[i-1] == ' ' {
-			if i-2 >= 0 && finalRunes[i-2] == ':' {
-				// keep space after colon
-				fixed = append(fixed, ' ')
+	// Normalize colon spacing → exactly one space
+	final = strings.ReplaceAll(final, " :", ":")
+	final = strings.ReplaceAll(final, ":  ", ": ")
+
+	// --- Pass 2: trim spaces INSIDE single quotes ---
+	runes := []rune(final)
+	var out []rune
+	inQuotes := false
+
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+
+		if r == '\'' {
+			// Remove space BEFORE closing quote
+			if inQuotes && len(out) > 0 && out[len(out)-1] == ' ' {
+				out = out[:len(out)-1]
 			}
-			// skip the previous space otherwise
-			if i-2 < 0 || finalRunes[i-2] != ':' {
-				fixed = fixed[:len(fixed)-1]
-			}
+			out = append(out, r)
+			inQuotes = !inQuotes
+			continue
 		}
-		fixed = append(fixed, finalRunes[i])
+
+		// Remove space AFTER opening quote
+		if inQuotes && r == ' ' && (len(out) > 0 && out[len(out)-1] == '\'') {
+			continue
+		}
+
+		out = append(out, r)
 	}
 
-	return string(fixed)
+	return string(out)
 }
+
 
 
 func containsRune(arr []rune, r rune) bool {
